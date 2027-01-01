@@ -124,7 +124,12 @@ const CHECKS = [
   {key:'content', label:'Content provider', prio:'High', present:t=>/\bcontent\b|\btext\b|\bphotos?\b|\bimages?\b|\b(we|i) will (provide|supply)\b|\bprovided by\b/i.test(t), q:'Who will provide the text, photos and other content, and by when?'},
   {key:'deadline', label:'Deadline or date', prio:'High', present:t=>/\b\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d+\s*(days?|weeks?|months?)\b|\bdeadline\b|\bby (mon|tue|wed|thu|fri|sat|sun|tomorrow|tonight|next)/i.test(t), q:'What is the exact deadline or launch date?'},
   {key:'done', label:'Definition of done', prio:'High', present:t=>/\bdone\b|\bcomplete[d]?\b|\bfinished\b|\bapprov(e|ed|al)\b|\bsign[- ]?off\b|\baccept(ed|ance)?\b|\blaunch(ed)?\b|\blive\b/i.test(t), q:'What must be true for you to accept the work as finished?'},
-  {key:'budget', label:'Budget', prio:'Medium', present:t=>/\bbudget\b|\bprice\b|\bcost\b|\bpayment\b|\bfee\b|\bquote\b|\bpaid\b|\u20B9|\$|\brs\.?\s?\d|\binr\b|\busd\b/i.test(t), q:'What is your budget range for this work?'},
+    {key:'budget', label:'Budget', prio:'Medium', present:t=>{
+    const mentioned = /\bbudget\b|\bprice\b|\bcost\b|\bpayment\b|\bfee\b|\bquote\b|\bpaid\b|\binr\b|\busd\b/i.test(t);
+    const unknown = /\b(budget|price|cost)\b[^.!?\n]*\b(not (yet )?(fixed|decided|set|confirmed|known)|tbd|unknown|not sure)\b/i.test(t);
+    const amount = /(\u20B9|\$|\brs\.?|\binr|\busd|rupees?|dollars?)\s?\d|\d[\d,]*\s?(rupees?|rs|inr|usd|dollars?)\b/i.test(t);
+    return amount || (mentioned && !unknown);
+  }, q:'What is your budget range for this work?'},
   {key:'design', label:'Design reference', prio:'Medium', present:t=>/\breference\b|\bexamples?\b|\binspired\b|\bsimilar to\b|\blike (this|that|the)\b|\bbrand\b|\blogo\b|\bcolou?rs?\b|https?:\/\/|\bwww\./i.test(t), q:'Can you share 2 to 3 websites or designs you like as a reference?'}
 ];
 
@@ -200,8 +205,14 @@ function renderChecklist(conf, missing){
 
 function buildQuestions(items, missing){
   const qs = [];
-  items.filter(i => i.type === 'unclear').forEach(i => qs.push({prio: i.label === 'quote not verified' ? 'Medium' : 'High', q: i.ask}));
-  missing.forEach(c => qs.push({prio: c.prio, q: c.q}));
+  const unclear = items.filter(i => i.type === 'unclear');
+  // If the client already used a vague deadline word ("quickly", "ASAP"), that item already asks for the deadline.
+  const vagueDeadline = unclear.some(i => /\bquick(ly)?\b|\bASAP\b|\bas soon as possible\b/i.test(i.source));
+  unclear.forEach(i => qs.push({prio: i.label === 'quote not verified' ? 'Medium' : 'High', q: i.ask}));
+  missing.forEach(c => {
+    if(c.key === 'deadline' && vagueDeadline) return;
+    qs.push({prio: c.prio, q: c.q});
+  });
   const order = {High:0, Medium:1, Low:2};
   return qs.sort((a,b) => order[a.prio] - order[b.prio]);
 }
